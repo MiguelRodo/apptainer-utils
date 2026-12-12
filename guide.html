@@ -175,6 +175,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   <li><a href="#use-a-private-renv-runtime" id="toc-use-a-private-renv-runtime" class="nav-link" data-scroll-target="#use-a-private-renv-runtime">Use a private renv runtime</a></li>
   <li><a href="#migration-from-setupmjr-scripts" id="toc-migration-from-setupmjr-scripts" class="nav-link" data-scroll-target="#migration-from-setupmjr-scripts">Migration from setupmjr scripts</a></li>
   <li><a href="#install-or-upgrade" id="toc-install-or-upgrade" class="nav-link" data-scroll-target="#install-or-upgrade">Install or upgrade</a></li>
+  <li><a href="#maintainers" id="toc-maintainers" class="nav-link" data-scroll-target="#maintainers">Maintainers</a></li>
   </ul></li>
   </ul>
 </nav>
@@ -264,7 +265,11 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <span id="cb3-38"><a href="#cb3-38" aria-hidden="true" tabindex="-1"></a>  <span class="cf">done</span></span>
 <span id="cb3-39"><a href="#cb3-39" aria-hidden="true" tabindex="-1"></a><span class="kw">)</span></span>
 <span id="cb3-40"><a href="#cb3-40" aria-hidden="true" tabindex="-1"></a><span class="bu">export</span> <span class="va">PATH</span><span class="op">=</span><span class="st">"</span><span class="va">$HOME</span><span class="st">/.local/bin:</span><span class="va">$PATH</span><span class="st">"</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
-<p>The executable is a single architecture-independent Bash file. Old versions remain under their hidden digest names. Use setupmjr to migrate unmodified legacy scripts or move existing files aside after reviewing them. Run <code>bash test.sh</code> to test with fake commands. Releases use semantic version tags and publish the tested executable and its SHA-256 checksums.</p>
+<p>The executable is a single architecture-independent Bash file. Old versions remain under their hidden digest names. Use setupmjr to migrate unmodified legacy scripts or move existing files aside after reviewing them.</p>
+</section>
+<section id="maintainers" class="level2">
+<h2 class="anchored" data-anchor-id="maintainers">Maintainers</h2>
+<p>Run <code>bash test.sh</code> with the bundled fake commands. To publish a changed executable, run <strong>Test and release</strong> on <code>main</code> from GitHub Actions. Enter the next patch, minor or major version as <code>X.Y.Z</code>. After tests pass, the workflow publishes <code>apptainermjr</code> and <code>checksums.txt</code> together under <code>vX.Y.Z</code>. Pushes and pull requests only run tests.</p>
 
 
 </section>

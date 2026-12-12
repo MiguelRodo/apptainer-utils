@@ -208,6 +208,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <section id="use-scratch-for-r-packages" class="level2">
 <h2 class="anchored" data-anchor-id="use-scratch-for-r-packages">Use scratch for R packages</h2>
 <p>For an image labelled <code>io.github.miguelrodo.r-packages=1</code>, run <code>apptainer-run -f image</code> to bind private scratch at <code>/r-packages</code>. See <a href="./guide.html#automatic-r-package-storage">automatic R package storage</a> for overrides, prerequisites and the manual equivalent. This requires apptainermjr 0.5.0 or later. The label alone does not install packages or provide a restore command. Check the paths from a fresh R process with <code>apptainer-rscript -f image -- 'print(.libPaths())'</code>.</p>
+<p>Sites that export native R paths can <a href="./guide.html#host-defaults-and-explicit-overrides">mark automatic defaults</a> so labelled images choose their own libraries.</p>
 </section>
 <section id="restore-an-r-project" class="level2">
 <h2 class="anchored" data-anchor-id="restore-an-r-project">Restore an R project</h2>

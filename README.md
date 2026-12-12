@@ -1,4 +1,4 @@
-# apptainer-utils
+# apptainermjr
 
 Find and run project SIF images on Linux, including HPC systems and WSL with
 native Apptainer available. The wrapper requires Bash 4.4+ and GNU coreutils.
@@ -8,18 +8,18 @@ Apptainer on PATH.
 ## Usage
 
 ```bash
-apptainer-utils pull -o my-org
-apptainer-utils path
-apptainer-utils exists -q
-apptainer-utils run -- python 'analysis script.py' 'input file.csv'
-apptainer-utils rscript -- 'print("hello world")'
-apptainer-utils pull -R docker -o library -i alpine -t latest -d "$HOME/my images" -f alpine
-apptainer-utils run -d "$HOME/my images" -f alpine
+apptainermjr pull -o my-org
+apptainermjr path
+apptainermjr exists -q
+apptainermjr run -- python 'analysis script.py' 'input file.csv'
+apptainermjr rscript -- 'print("hello world")'
+apptainermjr pull -R docker -o library -i alpine -t latest -d "$HOME/my images" -f alpine
+apptainermjr run -d "$HOME/my images" -f alpine
 ```
 
 The installed names `apptainer-pull`, `apptainer-path`, `apptainer-exists`,
 `apptainer-run` and `apptainer-rscript` accept the same options as the matching
-subcommand. Use `apptainer-utils --help` for all flags. Both lookup commands
+subcommand. Use `apptainermjr --help` for all flags. Both lookup commands
 return 1 if missing. Run opens a shell without a command. Rscript joins the
 expression arguments with spaces and invokes `Rscript -e`. Quiet mode suppresses
 wrapper messages and preserves native output and exit status.
@@ -57,8 +57,14 @@ Run `./test.sh` locally with Git. Tests use a temporary home and fake Apptainer.
 
 ## Install or upgrade
 
+From v0.2.0 the executable is `apptainermjr`. Replace calls to `apptainer-utils` with
+`apptainermjr`. The older hyphenated helper names still work. If you installed
+v0.1.0, use setupmjr to migrate its links or review and move them aside before
+following the direct installation steps. Remove the old `apptainer-utils` link only
+if you recognise it as your own previous installation.
+
 On Linux (including WSL), use Bash and GNU coreutils. With setupmjr's
-HPC release installer, run `setupmjr install --apptainer-utils`. For a direct
+HPC release installer, run `setupmjr install --apptainermjr`. For a direct
 installation without sudo, run this from a login node with GitHub access.
 Use the same steps with a newer release tag to upgrade.
 
@@ -67,32 +73,39 @@ Use the same steps with a newer release tag to upgrade.
   set -eu
   bin="$HOME/.local/bin"
   mkdir -p "$bin"
-  stage=$(mktemp -d "$bin/.apptainer-utils.XXXXXXXX")
+  stage=$(mktemp -d "$bin/.apptainermjr.XXXXXXXX")
   trap 'rm -rf "$stage"' EXIT
   cd "$stage"
-  url=https://github.com/MiguelRodo/apptainer-utils/releases/download/v0.1.0
-  for file in apptainer-utils checksums.txt; do
+  url=https://github.com/MiguelRodo/apptainermjr/releases/download/v0.2.0
+  for file in apptainermjr checksums.txt; do
     curl -fsSL "$url/$file" -o "$file"
   done
   sha256sum --check --strict checksums.txt
-  target=.apptainer-utils-$(sha256sum apptainer-utils | cut -d' ' -f1)
-  for cmd in apptainer-utils apptainer-pull apptainer-path apptainer-exists apptainer-run apptainer-rscript; do
+  target=.apptainermjr-$(sha256sum apptainermjr | cut -d' ' -f1)
+  for cmd in apptainermjr apptainer-pull apptainer-path apptainer-exists apptainer-run apptainer-rscript; do
     if [[ -e "$bin/$cmd" || -L "$bin/$cmd" ]]; then
       link=$(readlink "$bin/$cmd" || true)
-      if [[ $cmd == apptainer-utils && $link =~ ^\.apptainer-utils-[a-f0-9]{64}$ ]] ||
-         [[ $cmd != apptainer-utils && $link == apptainer-utils ]]; then
+      if [[ $cmd == apptainermjr && $link =~ ^\.apptainermjr-[a-f0-9]{64}$ ]] ||
+         [[ $cmd != apptainermjr && $link == apptainermjr ]]; then
         continue
       fi
       echo "Review existing $bin/$cmd before installing" >&2
       exit 1
     fi
   done
-  chmod 755 apptainer-utils
-  mv -T apptainer-utils "$bin/$target"
-  ln -s "$target" apptainer-utils
-  mv -T apptainer-utils "$bin/apptainer-utils"
+  chmod 755 apptainermjr
+  if [[ -e "$bin/$target" || -L "$bin/$target" ]]; then
+    [[ -f "$bin/$target" && ! -L "$bin/$target" && -x "$bin/$target" ]] || exit 1
+    cmp apptainermjr "$bin/$target"
+    rm apptainermjr
+  else
+    ln -T apptainermjr "$bin/$target"
+    rm apptainermjr
+  fi
+  ln -s "$target" apptainermjr
+  mv -T apptainermjr "$bin/apptainermjr"
   for cmd in apptainer-pull apptainer-path apptainer-exists apptainer-run apptainer-rscript; do
-    [[ -L "$bin/$cmd" ]] || ln -s apptainer-utils "$bin/$cmd"
+    [[ -L "$bin/$cmd" ]] || ln -s apptainermjr "$bin/$cmd"
   done
 )
 export PATH="$HOME/.local/bin:$PATH"

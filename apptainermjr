@@ -3,13 +3,13 @@ set +x
 set -euo pipefail
 
 die() {
-    printf 'apptainer-utils: %s\n' "$1" >&2
+    printf 'apptainermjr: %s\n' "$1" >&2
     exit 1
 }
 
 usage() {
     cat <<'HELP'
-Usage: apptainer-utils {pull|path|exists|run|rscript} [options]
+Usage: apptainermjr {pull|path|exists|run|rscript} [options]
        apptainer-{pull,path,exists,run,rscript} [options]
   -f, --file FILE       SIF filename with optional .sif extension
   -d, --directory DIR   Only use this directory (also --dir_base)
@@ -31,7 +31,7 @@ HELP
 }
 
 name=${0##*/}
-if [[ $name == apptainer-utils ]]; then
+if [[ $name == apptainermjr ]]; then
     action=${1:-}
     (( $# )) || { usage >&2; exit 1; }
     shift
@@ -183,7 +183,7 @@ for image in "${images[@]}"; do
     fi
     parent=${target%/*}
     mkdir -p -- "$parent"
-    stage=$(mktemp -d -- "$parent/.apptainer-utils.XXXXXXXX")
+    stage=$(mktemp -d -- "$parent/.apptainermjr.XXXXXXXX")
     trap 'rm -rf -- "$stage"' EXIT
     uri=docker://$host/${owner,,}/$image:$tag
     $debug && printf 'Building %s\n' "$uri" >&2

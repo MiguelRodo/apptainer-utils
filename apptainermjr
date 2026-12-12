@@ -16,6 +16,8 @@ Usage: apptainermjr {pull|path|exists|run|rscript} [options]
   -h, --help            Show help
 exists, run, rscript:
   -q, --quiet           Suppress wrapper messages
+run, rscript:
+  --renv-runtime DIR    Use --cleanenv and bind a private DIR at /renv/runtime
 run [--] [COMMAND ...]  Execute command or open a shell
 rscript [--] EXPR       Run Rscript -e EXPR
 pull:
@@ -46,6 +48,7 @@ esac
 
 file='' directory='' registry=ghcr login='' owner='' password='' tag=latest
 images=()
+runtime_args=()
 force=false debug=false quiet=false
 while (( $# )); do
     case $1 in
@@ -56,6 +59,8 @@ while (( $# )); do
             [[ $action == pull ]] || die 'Expected pull'
             if [[ $1 == -F || $1 == --force ]]; then force=true; else debug=true; fi
             shift; continue ;;
+        --renv-runtime)
+            [[ $action == run || $action == rscript ]] || die 'Unexpected --renv-runtime' ;;
         -f|--file|-d|--directory|--dir_base) ;;
         -R|--registry|-u|--user|-o|--owner|-p|--password|-i|--image|-t|--tag)
             [[ $action == pull ]] || die 'Expected pull' ;;
@@ -67,6 +72,15 @@ while (( $# )); do
     esac
     [[ -n ${2:-} ]] || die "Missing value for $1"
     case $1 in
+        --renv-runtime)
+            runtime=${2%/}
+            [[ $runtime == /* && $runtime != *[,:[:cntrl:]]* ]] ||
+                die 'Expected an absolute runtime path without colons, commas or control characters'
+            [[ -d $runtime && ! -L $runtime && -O $runtime && -w $runtime && -x $runtime &&
+               $(realpath -e -- "$runtime") == "$runtime" &&
+               $(stat -c %a -- "$runtime") == *700 ]] ||
+                die 'Expected a private directory you own (mode 700) with a canonical path and no symlinks'
+            runtime_args=(--cleanenv --bind "$runtime:/renv/runtime") ;;
         -f|--file) file=${2%.sif}.sif ;;
         -d|--directory|--dir_base) directory=$2 ;;
         -R|--registry) registry=$2 ;;
@@ -134,8 +148,8 @@ if [[ $action != pull ]]; then
                 exists) $quiet || echo "Found: $sif"; exit 0 ;;
             esac
             $quiet || echo "Found SIF: $sif"
-            if (( $# )); then exec apptainer exec "$sif" "$@"; fi
-            exec apptainer shell "$sif"
+            if (( $# )); then exec apptainer exec "${runtime_args[@]}" "$sif" "$@"; fi
+            exec apptainer shell "${runtime_args[@]}" "$sif"
         done
     done
     [[ $action == path ]] || $quiet || echo 'Error: no SIF found' >&2

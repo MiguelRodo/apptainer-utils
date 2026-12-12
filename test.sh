@@ -6,6 +6,8 @@ trap 'rm -rf "$work"' EXIT
 export HOME="$work/test home" PATH="$work:$PATH" USER=
 export APPTAINER_CACHE_DIR="$HOME/legacy cache" APPTAINER_CACHEDIR="$HOME/native"
 unset APPTAINER_SIF_DIR GITHUB_USER GH_TOKEN GITHUB_TOKEN GITHUB_PAT APPTAINER_DOCKER_USERNAME APPTAINER_DOCKER_PASSWORD
+unset CI RENVVV_BINARY_POLICY RENVVV_PROVIDER_PROFILE RENVVV_PROVIDER_URLS
+unset APPTAINERENV_{CI,RENVVV_BINARY_POLICY,RENVVV_PROVIDER_PROFILE,RENVVV_PROVIDER_URLS}
 mkdir -p "$HOME/Project"
 ln -s "$PWD/apptainermjr" "$work/apptainermjr"
 for command in pull path run exists rscript; do
@@ -25,6 +27,13 @@ if [[ $1 == build ]]; then
     [[ $3 != *missing:* ]] || exit 17
     echo 'native build'
 else
+    if [[ ${CHECK_POLICY:-} ]]; then
+        [[ $APPTAINERENV_RENVVV_BINARY_POLICY == exact ]]
+        [[ $APPTAINERENV_RENVVV_PROVIDER_PROFILE == custom ]]
+        [[ $APPTAINERENV_RENVVV_PROVIDER_URLS == 'https://first.invalid,https://second.invalid/$value' ]]
+        [[ $APPTAINERENV_CI == true && ! -v APPTAINERENV_GH_TOKEN ]]
+        [[ $5 == --no-eval && $7 == renv-cache-restore && $8 == --development ]]
+    fi
     echo 'native run'
 fi
 exit "${RESULT:-0}"
@@ -140,6 +149,12 @@ $runtime:/renv/runtime
 $target
 ARGS
 
+: > "$HOME/args"
+# shellcheck disable=SC2016 # The URL contains a literal dollar sign.
+CHECK_POLICY=true CI=true GH_TOKEN=fake-token RENVVV_BINARY_POLICY=exact_or_newer \
+    APPTAINERENV_RENVVV_BINARY_POLICY=exact RENVVV_PROVIDER_PROFILE=custom \
+    RENVVV_PROVIDER_URLS='https://first.invalid,https://second.invalid/$value' \
+    apptainer-run "${opts[@]}" --renv-runtime "$runtime" -- renv-cache-restore --development
 : > "$HOME/args"
 mkdir -m 700 relative "$runtime,extra" "$runtime:extra" "$runtime/child"
 ln -s "$runtime" "$HOME/link"

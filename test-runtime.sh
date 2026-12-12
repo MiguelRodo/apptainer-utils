@@ -33,11 +33,15 @@ check='
               packageVersion("digest") == renv::lockfile_read("renv.lock")$Packages$digest$Version,
               startsWith(.libPaths()[1L], "/renv/runtime/library/"),
               startsWith(renv::paths$cache()[1L], "/renv/runtime/cache/"))
-    cat(.libPaths()[1L], normalizePath(link), "\n")
+    cat("RUNTIME:", .libPaths()[1L], normalizePath(link), "\n")
 '
+restore_and_check() {
+    # Keep R startup messages separate from the two paths under test.
+    run "$1" bash -ec 'renv-cache-restore "$1" >&2; Rscript -e "$2"' _ "$2" "$check" |
+        grep '^RUNTIME:' > "$work/actual"
+}
 for image in "$first" "$first" "$second"; do
-    time run "$image" renv-cache-restore --development
-    run "$image" Rscript -e "$check" > "$work/actual"
+    time restore_and_check "$image" --development
     if [[ ! -f "$work/expected" ]]; then cp "$work/actual" "$work/expected"; fi
     cmp "$work/expected" "$work/actual"
     sha256sum -c "$work/lock.sha"
@@ -48,8 +52,8 @@ layout='cat(Sys.getenv("RENV_PATHS_CACHE"), Sys.getenv("RENV_PATHS_LIBRARY_ROOT"
 [[ $(run "$first" Rscript --no-init-file -e "$layout") != "$(run "$other" Rscript --no-init-file -e "$layout")" ]]
 run "$other" Rscript --no-init-file -e 'stopifnot(!file.exists(file.path(renv::paths$library(), "digest")))'
 cd "$work/second"
-run "$first" renv-cache-restore --restore
-run "$first" Rscript -e "$check" > "$work/actual"
-[[ $(head -n1 "$work/expected") != "$(head -n1 "$work/actual")" ]]
+restore_and_check "$first" --restore
+[[ $(cut -d" " -f2 "$work/expected") != "$(cut -d" " -f2 "$work/actual")" ]]
+[[ $(cut -d" " -f3 "$work/expected") == "$(cut -d" " -f3 "$work/actual")" ]]
 sha256sum -c "$work/lock.sha"
 sha256sum -c "$work/images.sha"

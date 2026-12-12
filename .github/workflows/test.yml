@@ -1,10 +1,63 @@
-name: Test
-on: [push, pull_request]
+name: Test and release
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Exact release version (X.Y.Z)
+        required: true
+        type: string
+
 permissions:
   contents: read
+
 jobs:
   test:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - run: bash test.sh
+
+  release:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    needs: test
+    concurrency: release
+    permissions:
+      contents: write
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      # Reuse the version checks and publish both assets with the release.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: MiguelRodo/actions
+          ref: bf850afe48d42ac221079cfede39021d0574c15a # v3.0.0
+          path: .actions
+          persist-credentials: false
+      - name: Check the version and executable
+        id: prepare
+        env:
+          REQUESTED_VERSION: ${{ inputs.version }}
+        shell: bash
+        run: |
+          previous=$(git tag --sort=version:refname | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | tail -1)
+          version=$(bash .actions/scripts/resolve-release-version.sh "$REQUESTED_VERSION")
+          bash .actions/scripts/check-version-progression.sh "$version" "${previous#v}"
+          git merge-base --is-ancestor "$previous" HEAD
+          if git diff --quiet "$previous" HEAD -- apptainermjr; then
+            echo "apptainermjr is unchanged since $previous" >&2
+            exit 1
+          fi
+          sha256sum apptainermjr > checksums.txt
+          echo "tag=v$version" >> "$GITHUB_OUTPUT"
+      - name: Publish the tested executable and checksum
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.prepare.outputs.tag }}
+        run: |
+          gh release create "$TAG" apptainermjr checksums.txt --target "$GITHUB_SHA" \
+            --title "apptainermjr $TAG" --generate-notes

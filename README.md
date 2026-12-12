@@ -138,5 +138,11 @@ export PATH="$HOME/.local/bin:$PATH"
 The executable is a single architecture-independent Bash file. Old versions
 remain under their hidden digest names. Use setupmjr to migrate unmodified
 legacy scripts or move existing files aside after reviewing them.
-Run `bash test.sh` to test with fake commands. Releases use semantic version
-tags and publish the tested executable and its SHA-256 checksums.
+
+## Maintainers
+
+Run `bash test.sh` with the bundled fake commands. To publish a changed
+executable, run **Test and release** on `main` from GitHub Actions. Enter the
+next patch, minor or major version as `X.Y.Z`. After tests pass, the workflow
+publishes `apptainermjr` and `checksums.txt` together under `vX.Y.Z`.
+Pushes and pull requests only run tests.

@@ -86,8 +86,9 @@ v0.1.0, use setupmjr to migrate its links or review and move them aside before
 following the direct installation steps. Remove the old `apptainer-utils` link only
 if you recognise it as your own previous installation.
 
-On Linux (including WSL), use Bash and GNU coreutils. With setupmjr's
-HPC release installer, run `setupmjr install --apptainermjr`. For a direct
+On Linux (including WSL), use Bash and GNU coreutils. Check `setupmjr --help` first.
+If your build lists `--apptainermjr`, run `setupmjr install --apptainermjr`.
+For a direct
 installation without sudo, run this from a login node with GitHub access.
 Use the same steps with a newer release tag to upgrade.
 

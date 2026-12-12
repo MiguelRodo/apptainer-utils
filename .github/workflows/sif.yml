@@ -37,5 +37,6 @@ jobs:
           for v in a b c;do
             sudo apptainer build --disable-cache "$v.sif" docker-daemon:legacy:$v
           done
+          export APPTAINERENV_RENV_PATHS_PREFIX_AUTO=TRUE
           export TMPDIR=$RUNNER_TEMP
           bash test-runtime.sh a.sif b.sif c.sif features/test/renv-cache-sif/renv.lock

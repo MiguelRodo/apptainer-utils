@@ -139,7 +139,7 @@ Use the same steps with a newer release tag to upgrade.
   stage=$(mktemp -d "$bin/.apptainermjr.XXXXXXXX")
   trap 'rm -rf "$stage"' EXIT
   cd "$stage"
-  url=https://github.com/MiguelRodo/apptainermjr/releases/download/v0.3.0
+  url=https://github.com/MiguelRodo/apptainermjr/releases/download/v0.4.0
   for file in apptainermjr checksums.txt; do
     curl -fsSL "$url/$file" -o "$file"
   done

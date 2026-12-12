@@ -170,6 +170,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
    
   <ul>
   <li><a href="#find-an-image" id="toc-find-an-image" class="nav-link active" data-scroll-target="#find-an-image">Find an image</a></li>
+  <li><a href="#use-scratch-for-r-packages" id="toc-use-scratch-for-r-packages" class="nav-link" data-scroll-target="#use-scratch-for-r-packages">Use scratch for R packages</a></li>
   <li><a href="#restore-an-r-project" id="toc-restore-an-r-project" class="nav-link" data-scroll-target="#restore-an-r-project">Restore an R project</a></li>
   </ul>
 </nav>
@@ -203,6 +204,10 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb1"><pre class="sourceCode bash code-with-copy"><code class="sourceCode bash"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="ex">apptainermjr</span> path</span>
 <span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a><span class="ex">apptainermjr</span> exists <span class="at">-q</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>To select a specific file, pass <code>-d</code> for its directory and <code>-f</code> for its name. See <a href="./guide.html#usage">image discovery and pull options</a>.</p>
+</section>
+<section id="use-scratch-for-r-packages" class="level2">
+<h2 class="anchored" data-anchor-id="use-scratch-for-r-packages">Use scratch for R packages</h2>
+<p>For an image labelled <code>io.github.miguelrodo.r-packages=1</code>, run <code>apptainer-run -f image</code> to bind private scratch at <code>/r-packages</code>. See <a href="./guide.html#automatic-r-package-storage">automatic R package storage</a> for overrides, prerequisites and the manual equivalent.</p>
 </section>
 <section id="restore-an-r-project" class="level2">
 <h2 class="anchored" data-anchor-id="restore-an-r-project">Restore an R project</h2>

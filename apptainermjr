@@ -18,6 +18,8 @@ exists, run, rscript:
   -q, --quiet           Suppress wrapper messages
 run, rscript:
   --renv-runtime DIR    Use --cleanenv and bind a private DIR at /renv/runtime
+                        Forward RENVVV_BINARY_POLICY, RENVVV_PROVIDER_PROFILE,
+                        RENVVV_PROVIDER_URLS and CI for renv-cache-restore
 run [--] [COMMAND ...]  Execute command or open a shell
 rscript [--] EXPR       Run Rscript -e EXPR
 pull:
@@ -93,6 +95,21 @@ while (( $# )); do
     shift 2
 done
 
+# --cleanenv drops ordinary exports. Pass only the restore settings and
+# preserve explicit Apptainer overrides. URLs can contain commas and shell
+# metacharacters, so avoid --env's CSV parsing and environment evaluation.
+if (( ${#runtime_args[@]} )); then
+    no_eval=false
+    for key in RENVVV_BINARY_POLICY RENVVV_PROVIDER_PROFILE RENVVV_PROVIDER_URLS CI; do
+        override=APPTAINERENV_$key
+        if [[ -v $key && ! -v $override ]]; then
+            export "${override}=${!key}"
+            no_eval=true
+        fi
+    done
+    if $no_eval; then runtime_args+=(--no-eval); fi
+fi
+
 dirs=()
 if [[ -n $directory ]]; then
     dirs=("$directory")
@@ -148,8 +165,11 @@ if [[ $action != pull ]]; then
                 exists) $quiet || echo "Found: $sif"; exit 0 ;;
             esac
             $quiet || echo "Found SIF: $sif"
-            if (( $# )); then exec apptainer exec "${runtime_args[@]}" "$sif" "$@"; fi
-            exec apptainer shell "${runtime_args[@]}" "$sif"
+            if (( $# )); then
+                exec apptainer exec "${runtime_args[@]}" "$sif" "$@"
+            else
+                exec apptainer shell "${runtime_args[@]}" "$sif"
+            fi
         done
     done
     [[ $action == path ]] || $quiet || echo 'Error: no SIF found' >&2

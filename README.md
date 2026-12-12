@@ -47,6 +47,45 @@ Supply an existing writable directory you own with mode 700. Use its absolute
 canonical path without symlinks, commas, colons or control characters. Spaces
 are fine. The wrapper leaves existing permissions unchanged.
 
+### Development and reproducible restores
+
+With [renv-cache](https://github.com/MiguelRodo/DevContainerFeatures/tree/main/src/renv-cache) 1.19.0
+or later, request development startup explicitly. Keep the same scratch path
+for compatible images. On a new runtime, build the image with
+`partitionRuntime: true` to separate the writable cache and project libraries
+by Linux distribution and version, R platform and series, and Bioconductor
+release. Older images need separate directories for incompatible builds. Use
+a separate runtime if system libraries or compiler ABIs differ within one
+partition. The project path and renv profile distinguish project libraries.
+
+```bash
+apptainermjr run --renv-runtime "$runtime" -- renv-cache-restore --development
+RENVVV_BINARY_POLICY=exact apptainermjr run --renv-runtime "$runtime" -- renv-cache-restore --development
+apptainermjr run --renv-runtime "$runtime" -- renv-cache-restore --restore
+```
+
+Development requests `exact_or_newer`. CI and explicit `--restore` stay
+exact. The Feature falls back to exact on older renvvv releases. Check the
+reported deviations and failures. Development exits 0 for verified usable upgrades
+while reporting deviations. Incomplete restores and deviations in exact
+mode exit 2. Keep the lockfile unchanged for archival runs.
+Warm offline reuse requires the pinned renv bootstrap, all packages and
+system libraries. A link into the SIF needs that same baked cache path in
+the next image. Run restore again to repair missing dependencies.
+
+To disable optional repositories, export `RENVVV_PROVIDER_PROFILE=none`.
+To replace them, export `RENVVV_PROVIDER_PROFILE=custom` and
+`RENVVV_PROVIDER_URLS=https://example.org/repo` before launching. Multiple
+URLs are comma-separated. These profiles require a provider-aware renvvv.
+The wrapper forwards these two settings, `RENVVV_BINARY_POLICY` and `CI`
+through `--cleanenv` only with `--renv-runtime`. Explicit
+`APPTAINERENV_*` overrides win. Forwarding needs Apptainer with `--no-eval`.
+Never put credentials in provider URLs.
+
+See [renvvv](https://miguelrodo.github.io/renvvv/) for policy details and
+[the optional SATVI catalogue](https://github.com/SATVILab/r-binaries)
+for availability.
+
 ## Migration from setupmjr scripts
 
 * Use `-d` to select a single SIF directory. Otherwise pulls write to
@@ -100,7 +139,7 @@ Use the same steps with a newer release tag to upgrade.
   stage=$(mktemp -d "$bin/.apptainermjr.XXXXXXXX")
   trap 'rm -rf "$stage"' EXIT
   cd "$stage"
-  url=https://github.com/MiguelRodo/apptainermjr/releases/download/v0.3.0
+  url=https://github.com/MiguelRodo/apptainermjr/releases/download/v0.4.0
   for file in apptainermjr checksums.txt; do
     curl -fsSL "$url/$file" -o "$file"
   done
@@ -146,3 +185,13 @@ executable, run **Test and release** on `main` from GitHub Actions. Enter the
 next patch, minor or major version as `X.Y.Z`. After tests pass, the workflow
 publishes `apptainermjr` and `checksums.txt` together under `vX.Y.Z`.
 Pushes and pull requests only run tests.
+
+### Offline SIF regression
+
+Run `bash test-runtime.sh a.sif b.sif c.sif /path/to/renv.lock` from this
+checkout with a private executable scratch directory as `TMPDIR`. The first
+two images should have the same runtime partition, a baked renv bootstrap
+and compiled digest package matching the test lock. Use a different R,
+Linux or Bioconductor release for the third partition. The test restricts
+repository access, verifies namespace loading, compares link targets across
+restarts, checks project isolation and verifies image and lockfile hashes.

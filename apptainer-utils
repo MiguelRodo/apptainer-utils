@@ -1,0 +1,206 @@
+#!/usr/bin/env bash
+set +x
+set -euo pipefail
+
+die() {
+    printf 'apptainer-utils: %s\n' "$1" >&2
+    exit 1
+}
+
+usage() {
+    cat <<'HELP'
+Usage: apptainer-utils {pull|path|exists|run|rscript} [options]
+       apptainer-{pull,path,exists,run,rscript} [options]
+  -f, --file FILE       SIF filename with optional .sif extension
+  -d, --directory DIR   Only use this directory (also --dir_base)
+  -h, --help            Show help
+exists, run, rscript:
+  -q, --quiet           Suppress wrapper messages
+run [--] [COMMAND ...]  Execute command or open a shell
+rscript [--] EXPR       Run Rscript -e EXPR
+pull:
+  -R, --registry REG    ghcr (default) or docker
+  -u, --user USER       Registry username (GHCR defaults to GITHUB_USER)
+  -o, --owner OWNER     Registry namespace
+  -p, --password PASS   Legacy option, prefer environment credentials
+  -i, --image LIST      Comma-separated candidates (default project-branch,project)
+  -t, --tag TAG         Image tag (default latest)
+  -F, --force           Replace SIF after successful build
+  -D, --debug           Show build attempts on stderr
+HELP
+}
+
+name=${0##*/}
+if [[ $name == apptainer-utils ]]; then
+    action=${1:-}
+    (( $# )) || { usage >&2; exit 1; }
+    shift
+else
+    action=${name#apptainer-}
+fi
+case $action in
+    pull|path|exists|run|rscript) ;;
+    -h|--help|help) usage; exit 0 ;;
+    *) die 'Expected pull, path, exists, run or rscript' ;;
+esac
+
+file='' directory='' registry=ghcr login='' owner='' password='' tag=latest
+images=()
+force=false debug=false quiet=false
+while (( $# )); do
+    case $1 in
+        -h|--help) usage; exit 0 ;;
+        -q|--quiet) [[ $action == exists || $action == run || $action == rscript ]] || die 'Unexpected -q'
+            quiet=true; shift; continue ;;
+        -F|--force|-D|--debug)
+            [[ $action == pull ]] || die 'Expected pull'
+            if [[ $1 == -F || $1 == --force ]]; then force=true; else debug=true; fi
+            shift; continue ;;
+        -f|--file|-d|--directory|--dir_base) ;;
+        -R|--registry|-u|--user|-o|--owner|-p|--password|-i|--image|-t|--tag)
+            [[ $action == pull ]] || die 'Expected pull' ;;
+        --) [[ $action == run || $action == rscript ]] || die 'Unexpected --'
+            shift; break ;;
+        -*) die 'Unknown option' ;;
+        *) [[ $action == run || $action == rscript ]] || die 'Unexpected argument'
+            break ;;
+    esac
+    [[ -n ${2:-} ]] || die "Missing value for $1"
+    case $1 in
+        -f|--file) file=${2%.sif}.sif ;;
+        -d|--directory|--dir_base) directory=$2 ;;
+        -R|--registry) registry=$2 ;;
+        -u|--user) login=$2 ;;
+        -o|--owner) owner=$2 ;;
+        -p|--password) password=$2 ;;
+        -i|--image) IFS=, read -ra images <<< "$2" ;;
+        -t|--tag) tag=$2 ;;
+    esac
+    shift 2
+done
+
+dirs=()
+if [[ -n $directory ]]; then
+    dirs=("$directory")
+else
+    [[ -z ${APPTAINER_SIF_DIR:-} ]] || dirs+=("$APPTAINER_SIF_DIR")
+    [[ -z ${APPTAINER_CACHE_DIR:-} ]] || dirs+=("$APPTAINER_CACHE_DIR")
+    if [[ -n ${USER:-} && -d /scratch/$USER ]]; then
+        dirs+=("/scratch/$USER/.local/share/apptainer/sif" "/scratch/$USER/.cache/apptainer")
+    fi
+    dirs+=("$HOME/.local/share/apptainer/sif")
+fi
+
+project=${PWD##*/}
+project=${project,,}
+branch=$(git symbolic-ref --quiet --short HEAD 2>/dev/null || :)
+branch_name() {
+    local lower=${1,,}
+    printf '%s-%s' "$project" "${lower//[.\/]/_}"
+}
+current=$(branch_name "$branch")
+
+if [[ $action != pull ]]; then
+    if [[ $action == rscript ]]; then
+        if (( ! $# )); then
+            $quiet || echo 'No R expression given; exiting.'
+            exit 1
+        fi
+        set -- Rscript -e "$*"
+    fi
+    candidates=()
+    if [[ -n $file ]]; then
+        candidates=("$file")
+    else
+        branches=()
+        if [[ -n $branch ]]; then
+            mapfile -t branches < <(git for-each-ref --format='%(refname:short)' refs/heads/ 2>/dev/null)
+        fi
+        for ref in "$branch" main master "${branches[@]}"; do
+            [[ -n $ref ]] || continue
+            canonical=$(branch_name "$ref")
+            legacy=$project-${ref//\//_}
+            candidates+=("$canonical.sif")
+            [[ $legacy == "$canonical" ]] || candidates+=("$legacy.sif")
+        done
+        candidates+=("$project.sif")
+    fi
+    for candidate in "${candidates[@]}"; do
+        for dir in "${dirs[@]}"; do
+            sif=$dir/$candidate
+            [[ -f $sif ]] || continue
+            case $action in
+                path) printf '%s\n' "$sif"; exit 0 ;;
+                exists) $quiet || echo "Found: $sif"; exit 0 ;;
+            esac
+            $quiet || echo "Found SIF: $sif"
+            if (( $# )); then exec apptainer exec "$sif" "$@"; fi
+            exec apptainer shell "$sif"
+        done
+    done
+    [[ $action == path ]] || $quiet || echo 'Error: no SIF found' >&2
+    exit 1
+fi
+
+owner=${owner:-$login}
+case $registry in
+    docker) host=docker.io ;;
+    ghcr)
+        host=ghcr.io
+        login=${login:-${GITHUB_USER:-}}
+        password=${password:-${GH_TOKEN:-${GITHUB_TOKEN:-${GITHUB_PAT:-}}}}
+        if [[ -z $owner ]]; then
+            remote=$(git config --get remote.origin.url 2>/dev/null || :)
+            if [[ $remote =~ (^|[@/])github\.com[:/]([^/]+)/[^/]+/?$ ]]; then
+                owner=${BASH_REMATCH[2]}
+            fi
+        fi
+        if [[ -z $login && -n $password && -z $owner ]]; then
+            login=$(printf 'Authorization: Bearer %s\n' "$password" |
+                curl -q -fsS -H @- https://api.github.com/user |
+                sed -nE 's/^[[:space:]]*\{?[[:space:]]*"login":[[:space:]]*"([[:alnum:]-]+)".*/\1/p') || die 'GitHub lookup failed, specify -o'
+        fi
+        owner=${owner:-$login} ;;
+    *) die 'Expected registry ghcr or docker' ;;
+esac
+[[ -n $owner ]] || die 'Specify the registry namespace with -o'
+if [[ -n $login && -n $password ]]; then
+    export APPTAINER_DOCKER_USERNAME=$login APPTAINER_DOCKER_PASSWORD=$password
+fi
+
+if (( ! ${#images[@]} )); then
+    [[ -z $branch ]] || images+=("$current")
+    images+=("$project")
+fi
+for image in "${images[@]}"; do
+    [[ -n $image ]] || die 'Empty image candidate'
+    filename=$project.sif
+    if [[ -n $branch && ${image##*/} == "$current" ]]; then filename=$current.sif; fi
+    target=${dirs[0]}/${file:-$filename}
+    if [[ -e $target || -L $target ]]; then
+        $force || die "Already exists: $target (use -F to refresh)"
+        [[ -f $target && ! -L $target ]] || die 'Expected a regular SIF file'
+    fi
+    parent=${target%/*}
+    mkdir -p -- "$parent"
+    stage=$(mktemp -d -- "$parent/.apptainer-utils.XXXXXXXX")
+    trap 'rm -rf -- "$stage"' EXIT
+    uri=docker://$host/${owner,,}/$image:$tag
+    $debug && printf 'Building %s\n' "$uri" >&2
+    if apptainer build "$stage/image.sif" "$uri"; then
+        [[ -s $stage/image.sif ]] || die 'Build produced no SIF'
+        if $force; then
+            mv -fT -- "$stage/image.sif" "$target"
+        else
+            ln -T -- "$stage/image.sif" "$target"
+        fi
+        echo "Successfully built SIF: ${target##*/}"
+        exit 0
+    else
+        status=$?
+        if [[ -e $target ]] || (( status >= 126 )); then exit "$status"; fi
+    fi
+    rm -rf -- "$stage"
+    trap - EXIT
+done
+exit "${status:-1}"

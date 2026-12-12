@@ -6,6 +6,8 @@ trap 'rm -rf "$work"' EXIT
 export HOME="$work/test home" PATH="$work:$PATH" USER=
 export APPTAINER_CACHE_DIR="$HOME/legacy cache" APPTAINER_CACHEDIR="$HOME/native"
 unset APPTAINER_SIF_DIR GITHUB_USER GH_TOKEN GITHUB_TOKEN GITHUB_PAT APPTAINER_DOCKER_USERNAME APPTAINER_DOCKER_PASSWORD
+unset R_PACKAGES_MODE APPTAINERENV_R_PACKAGES_MODE SINGULARITYENV_R_PACKAGES_MODE
+unset RENV_CACHE_RUNTIME APPTAINERENV_RENV_CACHE_RUNTIME LABEL_KEY LABEL_VALUE PROBE_STATUS MOUNTS
 unset CI RENVVV_BINARY_POLICY RENVVV_PROVIDER_PROFILE RENVVV_PROVIDER_URLS
 unset APPTAINERENV_{CI,RENVVV_BINARY_POLICY,RENVVV_PROVIDER_PROFILE,RENVVV_PROVIDER_URLS}
 mkdir -p "$HOME/Project"
@@ -17,6 +19,22 @@ cd "$HOME/Project"
 cat > "$work/apptainer" <<'FAKE'
 #!/usr/bin/env bash
 set -eu
+if [[ $1 == sif ]]; then
+    case $2 in
+        list) echo '1 | JSON.Generic'; echo '2 | JSON.Generic' ;;
+        info) if [[ $3 == 1 ]]; then echo 'Name: oci-config.json'; else echo 'Name: inspect-metadata.json'; fi ;;
+        dump)
+            [[ $3 == 2 ]]
+            printf '{"data":{"attributes":{"labels":{"%s":%s}}}}\n' \
+                "${LABEL_KEY-io.github.miguelrodo.r-packages}" "${LABEL_VALUE-\"0\"}" ;;
+    esac
+    exit 0
+fi
+if [[ $1 == exec && ${3:-} == /bin/sh && ${4:-} == -s ]]; then
+    cat >/dev/null
+    printf '%s\n' "${MOUNTS-inspected}"
+    exit "${PROBE_STATUS-0}"
+fi
 printf '%s\n' "$@" >> "$HOME/args"
 if [[ $1 == build ]]; then
     if [[ ${CHECK_AUTH:-} ]]; then
@@ -170,3 +188,65 @@ for mode in 755 500; do
 done
 chmod 700 "$runtime"
 [[ ! -s $HOME/args ]]
+
+# Only exact string-valued labels opt in. A valid label on an unrelated
+# descriptor must not trigger a bind.
+export SCRATCH="$work/scratch with spaces"
+mkdir -m 700 "$SCRATCH"
+# shellcheck disable=SC2089,SC2090 # Literal JSON values for the mocked SIF descriptor.
+for LABEL_VALUE in '"2"' '1' 'null' '"1x"' 'bad-json'; do
+    export LABEL_VALUE
+    expect_status 0 apptainer-run "${opts[@]}" -- true
+done
+export LABEL_VALUE='"1"'
+LABEL_KEY=io.github.miguelrodo.r-packages.extra expect_status 0 apptainer-run "${opts[@]}" -- true
+for key in R_PACKAGES_MODE APPTAINERENV_R_PACKAGES_MODE SINGULARITYENV_R_PACKAGES_MODE; do
+    expect_status 0 env "$key=off" PROBE_STATUS=1 apptainer-run "${opts[@]}" -- true
+done
+RENV_CACHE_RUNTIME=/manual PROBE_STATUS=1 expect_status 0 apptainer-run "${opts[@]}" -- true
+PROBE_STATUS=1 expect_status 0 apptainer-run "${opts[@]}" --renv-runtime "$runtime" -- true
+PROBE_STATUS=1 expect_status 1 apptainer-run "${opts[@]}" -- true
+MOUNTS=$'/r-packages rw,relatime\nusable\ninspected' expect_status 0 apptainer-run "${opts[@]}" -- true
+MOUNTS=$'/r-packages ro,relatime\ninspected' expect_status 1 apptainer-run "${opts[@]}" -- true
+MOUNTS=$'/r-packages/subdir rw,relatime\ninspected' expect_status 1 apptainer-run "${opts[@]}" -- true
+[[ ! -e $SCRATCH/.r-packages ]]
+
+: > "$HOME/args"
+apptainer-run -q "${opts[@]}"
+RESULT=17 expect_status 17 apptainermjr run "${opts[@]}" -- true
+apptainer-rscript -q "${opts[@]}" -- 'print(1)'
+packages=$SCRATCH/.r-packages
+[[ -d $packages && $(stat -c %a "$packages") == 700 ]]
+diff -u "$HOME/args" - <<ARGS
+shell
+--bind
+$packages:/r-packages
+$target
+exec
+--bind
+$packages:/r-packages
+$target
+true
+exec
+--bind
+$packages:/r-packages
+$target
+Rscript
+-e
+print(1)
+ARGS
+
+# Avoid any real site scratch during negative tests.
+printf '#!/bin/sh\necho nonexistent-uid-%s\n' "$$" > "$work/id"
+chmod +x "$work/id"
+chmod 755 "$packages"
+expect_status 1 apptainer-run "${opts[@]}" -- true
+[[ $(stat -c %a "$packages") == 755 ]]
+rmdir "$packages"
+chmod 777 "$SCRATCH"
+expect_status 1 apptainer-run "${opts[@]}" -- true
+[[ ! -e $packages ]]
+chmod 700 "$SCRATCH"
+ln -s "$runtime" "$packages"
+expect_status 1 apptainer-run "${opts[@]}" -- true
+[[ -L $packages && ! -e $HOME/.r-packages ]]

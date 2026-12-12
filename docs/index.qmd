@@ -15,6 +15,13 @@ apptainermjr exists -q
 
 To select a specific file, pass `-d` for its directory and `-f` for its name. See [image discovery and pull options](guide.qmd#usage).
 
+## Use scratch for R packages
+
+For an image labelled `io.github.miguelrodo.r-packages=1`, run
+`apptainer-run -f image` to bind private scratch at `/r-packages`.
+See [automatic R package storage](guide.qmd#automatic-r-package-storage)
+for overrides, prerequisites and the manual equivalent.
+
 ## Restore an R project
 
 For a SIF built with [renv-cache](https://miguelrodo.github.io/DevContainerFeatures/features/renv-cache.html), use the same private directory during restore and analysis. Run from a project containing the intended lockfile.

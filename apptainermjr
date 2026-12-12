@@ -17,6 +17,7 @@ Usage: apptainermjr {pull|path|exists|run|rscript} [options]
 exists, run, rscript:
   -q, --quiet           Suppress wrapper messages
 run, rscript:
+  R_PACKAGES_MODE=off   Disable automatic scratch binds on opted-in SIFs
   --renv-runtime DIR    Use --cleanenv and bind a private DIR at /renv/runtime
                         Forward RENVVV_BINARY_POLICY, RENVVV_PROVIDER_PROFILE,
                         RENVVV_PROVIDER_URLS and CI for renv-cache-restore
@@ -32,6 +33,69 @@ pull:
   -F, --force           Replace SIF after successful build
   -D, --debug           Show build attempts on stderr
 HELP
+}
+
+# Read metadata without running an image to discover whether it opted in.
+has_r_packages_label() {
+    local id
+    while read -r id; do
+        [[ $id =~ ^[0-9]+$ ]] || continue
+        apptainer sif info "$id" "$1" 2>/dev/null |
+            grep -E '^[[:space:]]*Name:[[:space:]]+inspect-metadata\.json$' >/dev/null || continue
+        if command -v python3 >/dev/null; then
+            apptainer sif dump "$id" "$1" 2>/dev/null | python3 -I -c '
+import json, sys
+labels = json.load(sys.stdin)["data"]["attributes"]["labels"]
+sys.exit(labels.get("io.github.miguelrodo.r-packages") != "1")
+' 2>/dev/null
+        elif command -v jq >/dev/null; then
+            apptainer sif dump "$id" "$1" 2>/dev/null |
+                jq -e '.data.attributes.labels["io.github.miguelrodo.r-packages"] == "1"' >/dev/null 2>&1
+        else
+            return 1
+        fi
+        return
+    done < <(apptainer sif list "$1" 2>/dev/null | awk '/JSON[.]Generic/ {print $1}')
+    return 1
+}
+
+auto_r_packages() {
+    local base dir mode mounts
+    (( ! ${#runtime_args[@]} )) || return 0
+    [[ ${R_PACKAGES_MODE:-} != off && ${APPTAINERENV_R_PACKAGES_MODE:-} != off &&
+       ${SINGULARITYENV_R_PACKAGES_MODE:-} != off && ! -v RENV_CACHE_RUNTIME &&
+       ! -v APPTAINERENV_RENV_CACHE_RUNTIME ]] || return 0
+    has_r_packages_label "$1" || return 0
+
+    # Check effective mounts, including administrator binds and quoted CSV
+    # destinations. Never put an automatic bind over someone else's mount.
+    mounts=$(apptainer exec "$1" /bin/sh -s <<'PROBE'
+set -eu
+awk '$5 == "/r-packages" || index($5, "/r-packages/") == 1 { print $5, $6 }' /proc/self/mountinfo
+if [ -d /r-packages ] && [ -w /r-packages ] && [ -x /r-packages ]; then echo usable; fi
+echo inspected
+PROBE
+    ) || die 'Cannot check existing mounts. No automatic bind attempted.'
+    [[ $mounts == *inspected ]] || die 'Cannot check existing mounts. No automatic bind attempted.'
+    if [[ $mounts == */r-packages* ]]; then
+        [[ $mounts == *usable* && $mounts != *" ro,"* ]] ||
+            die 'Conflicting or unwritable mount at /r-packages. Check site and user mounts.'
+        return 0
+    fi
+
+    for base in "${SCRATCH:-}" "/scratch/$(id -un)"; do
+        [[ $base == /* && $base != *[,:[:cntrl:]]* ]] || continue
+        base=$(realpath -e -- "$base" 2>/dev/null) || continue
+        [[ $base != *[,:[:cntrl:]]* && -d $base && -w $base && -x $base && -O $base ]] || continue
+        mode=$(stat -c %a -- "$base") || continue
+        (( (8#$mode & 0022) == 0 )) || continue
+        dir=$base/.r-packages
+        [[ -d $dir ]] || (umask 077 && mkdir -- "$dir" 2>/dev/null) || [[ -d $dir ]] || continue
+        [[ ! -L $dir && -O $dir && -w $dir && -x $dir && $(stat -c %a -- "$dir") == 700 ]] || continue
+        runtime_args=(--bind "$dir:/r-packages")
+        return 0
+    done
+    die 'No private writable scratch for /r-packages. Set SCRATCH, bind a private directory yourself, or set R_PACKAGES_MODE=off.'
 }
 
 name=${0##*/}
@@ -164,6 +228,7 @@ if [[ $action != pull ]]; then
                 path) printf '%s\n' "$sif"; exit 0 ;;
                 exists) $quiet || echo "Found: $sif"; exit 0 ;;
             esac
+            auto_r_packages "$sif"
             $quiet || echo "Found SIF: $sif"
             if (( $# )); then
                 exec apptainer exec "${runtime_args[@]}" "$sif" "$@"

@@ -24,6 +24,55 @@ return 1 if missing. Run opens a shell without a command. Rscript joins the
 expression arguments with spaces and invokes `Rscript -e`. Quiet mode suppresses
 wrapper messages and preserves native output and exit status.
 
+## Automatic R package storage
+
+For a trusted, opted-in image, run these commands from the project directory
+on the compute node. Use the SIF name in your search path.
+
+```bash
+apptainer-run -f image
+apptainer-run -f image -- renv-cache-restore --development
+apptainer-rscript -f image -- 'print(.libPaths())'
+```
+
+Only the exact SIF label `io.github.miguelrodo.r-packages=1` opts in.
+The launcher reads SIF metadata using Apptainer and either Python 3 or
+`jq`. Missing or unreadable metadata, other label versions and systems
+without either parser retain ordinary launch behavior. Check your image
+with `apptainer inspect --labels image.sif`. No setupmjr installation,
+profile edits or additional project configuration are required.
+
+The launcher checks the effective mounts in a short container invocation
+before starting your command. This includes site mounts, `APPTAINER_BIND`,
+`APPTAINER_BINDPATH` and `APPTAINER_MOUNT`. Existing writable mounts win.
+A conflicting or read-only mount fails with a diagnostic. The probe
+requires `/bin/sh`, `awk` and `/proc/self/mountinfo` in the image. On
+systems that unpack a SIF at every launch this adds a second extraction.
+
+Otherwise, the launcher tries `$SCRATCH` and then an existing
+`/scratch/$(id -un)`. The parent must be an absolute writable directory you
+own without group or world write access. It creates or reuses a private
+`.r-packages` directory (mode 700, owned by you, no symlink) and binds it at
+`/r-packages`. Keep scientific results and lockfiles elsewhere because sites
+may purge scratch. There is no automatic fallback to home or temporary files.
+
+The image chooses the R library and renv paths. The launcher preserves
+explicit R settings, including ordered cache lists, and leaves the baked
+`/renv/cache` visible. The legacy `--renv-runtime` option and an explicit
+`RENV_CACHE_RUNTIME` skip automatic binding. Set `R_PACKAGES_MODE=off` to
+disable it for a launch. To choose a different private location, use a
+manual bind with Apptainer directly.
+
+```bash
+mkdir -m 700 /path/to/writable-dir
+apptainer shell --bind /path/to/writable-dir:/r-packages image.sif
+```
+
+Image maintainers should add `LABEL io.github.miguelrodo.r-packages="1"`
+only when the image provides the mount point and compatible package paths.
+Check the label after SIF conversion. Use separate private storage for
+incompatible system libraries.
+
 ## Use a private renv runtime
 
 For a SIF with a baked cache at `/renv/cache`, choose persistent scratch storage
@@ -40,8 +89,8 @@ apptainermjr run --renv-runtime "$runtime"  # interactive shell
 
 `--renv-runtime` adds `--cleanenv --bind DIR:/renv/runtime` for that invocation.
 It leaves the baked cache visible. Mounted home and project startup files can
-still affect R. Without the option, the wrapper keeps Apptainer's usual
-environment and mounts.
+still affect R. Without the option, the wrapper preserves the usual environment and
+adds only the automatic bind for opted-in images described above.
 
 Supply an existing writable directory you own with mode 700. Use its absolute
 canonical path without symlinks, commas, colons or control characters. Spaces

@@ -23,36 +23,19 @@ jobs:
           curl -fsSL --retry 2 https://codeload.github.com/MiguelRodo/DevContainerFeatures/tar.gz/5a8c21a2942eec7c2e9edb943fcba5b53b44ea5b | tar xz --strip-components=1 -C features
       - name: Launch disposable images
         run: |
-          export LAUNCHER=$PWD/apptainermjr SCRATCH=$RUNNER_TEMP
-          cd features
-          python3 - <<'PY'
-          from pathlib import Path
-          p=Path("test/r-packages/uct.sh")
-          s=p.read_text()
-          s="\n".join('cp "$LAUNCHER" apptainer-run' if line.endswith('-o apptainer-run') else line for line in s.splitlines())
-          s=s.replace("220a654fa35fa42a8f33b612f133e79a53fd7c9f","a4b6fb33a1e550a22f95731c55f6d3778bf5cd60")
-          s=s.replace("apptainer build", "sudo apptainer build")
-          s=s.replace("\nrun warm\n", """
-          export R_LIBS=/host/lib R_PROFILE=/host/profile
-          export R_PACKAGES_AUTO_R_LIBS=$R_LIBS R_PACKAGES_AUTO_R_PROFILE=$R_PROFILE
-          Rscript() {
-            test "$RENV_PATHS_CACHE" = "$R_PACKAGES_AUTO_RENV_PATHS_CACHE"
-            test "$RENV_PATHS_CACHE" = "$SCRATCH/renv/cache"
-            run warm
-            test "$RENV_PATHS_CACHE" = "$SCRATCH/renv/cache"
-          }
-          setupmjr_native_r Rscript
-          test -z "${RENV_PATHS_CACHE+x}"
-          test "$R_LIBS" = /host/lib
-          export RENV_PATHS_CACHE=/host/cache R_PACKAGES_AUTO_RENV_PATHS_CACHE=/host/cache
-          check_override() {
-            bash ./apptainer-run -d "$d" -f smoke -- sh -ec 'test "$RENV_PATHS_CACHE" = "$1" && test -z "${R_PACKAGES_AUTO_RENV_PATHS_CACHE+x}"' _ "$1"
-          }
-          RENV_PATHS_CACHE=/two:/one check_override /two:/one
-          APPTAINERENV_RENV_PATHS_CACHE=/explicit check_override /explicit
-          (unset R_PACKAGES_AUTO_RENV_PATHS_CACHE; check_override /host/cache)
-          echo 'PASS: override order, explicit Apptainer setting and same-value opt-out'
-          """)
-          p.write_text(s)
-          PY
-          bash test/r-packages/uct.sh
+          cat >features/legacy.Dockerfile <<'DOCKER'
+          FROM rocker/r-ver:4.4.3
+          COPY test/renv-cache-sif/renv.lock /usr/local/share/renv-cache/lockfiles/input/renv.lock
+          COPY src/renv-cache /opt/feature
+          WORKDIR /opt/feature
+          RUN USERNAME=root PARTITIONRUNTIME=true INSTALLSYSTEMREQUIREMENTS=false CREATEUNIFIEDLOCKFILE=false RENVVVVERSION=0.10.3 bash install.sh
+          WORKDIR /
+          DOCKER
+          docker build --progress plain -f features/legacy.Dockerfile -t legacy:a features
+          echo -e 'FROM legacy:a\nRUN echo rebuild > /opt/second' | docker build -t legacy:b -
+          echo -e 'FROM legacy:a\nRUN cd /opt/feature && USERNAME=root BIOCONDUCTOR_VERSION=3.20 PARTITIONRUNTIME=true bash scripts/r-lib.sh' | docker build -t legacy:c -
+          for v in a b c;do
+            sudo apptainer build --disable-cache "$v.sif" docker-daemon:legacy:$v
+          done
+          export TMPDIR=$RUNNER_TEMP
+          bash test-runtime.sh a.sif b.sif c.sif features/test/renv-cache-sif/renv.lock

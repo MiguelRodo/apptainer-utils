@@ -1,0 +1,27 @@
+project:
+  type: website
+
+website:
+  title: "apptainermjr"
+  site-url: https://miguelrodo.github.io/apptainermjr/
+  description: "Run project images with Apptainer"
+  navbar:
+    left:
+      - href: index.qmd
+        text: Overview
+      - text: Install
+        href: guide.qmd#install-or-upgrade
+      - text: Reference
+        href: guide.qmd
+      - text: Setup guides
+        href: https://miguelrodo.github.io/setupmjr/environments.html
+    right:
+      - icon: github
+        aria-label: Repository
+        href: https://github.com/MiguelRodo/apptainermjr
+
+format:
+  html:
+    theme: cosmo
+    toc: true
+    code-copy: true

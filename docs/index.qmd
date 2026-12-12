@@ -1,0 +1,31 @@
+---
+title: "Run project images with Apptainer"
+---
+
+**apptainermjr** finds a project SIF and delegates execution to native Apptainer. [Install the Linux helper](guide.qmd#install-or-upgrade) before using it on a cluster.
+
+## Find an image
+
+From the project directory, print the selected SIF or check for it silently.
+
+```bash
+apptainermjr path
+apptainermjr exists -q
+```
+
+To select a specific file, pass `-d` for its directory and `-f` for its name. See [image discovery and pull options](guide.qmd#usage).
+
+## Restore an R project
+
+For a SIF built with [renv-cache](https://miguelrodo.github.io/DevContainerFeatures/features/renv-cache.html), use the same private directory during restore and analysis. Run from a project containing the intended lockfile.
+
+```bash
+runtime="${SCRATCH:?Set SCRATCH}/renv/project-r462"
+(umask 077 && mkdir -p "$runtime")
+apptainermjr run --renv-runtime "$runtime" -- renv-cache-restore --restore
+apptainermjr rscript --renv-runtime "$runtime" -- 'print(.libPaths())'
+```
+
+The option requests a clean environment and binds the directory at `/renv/runtime`. Keep the baked cache at `/renv/cache` visible. Pick a separate path for each incompatible image build. Your site must permit the bind.
+
+See [directory requirements](guide.qmd#use-a-private-renv-runtime) and [Slurm job submission](https://miguelrodo.github.io/slurmmjr/).

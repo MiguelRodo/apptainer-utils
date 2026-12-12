@@ -20,7 +20,10 @@ To select a specific file, pass `-d` for its directory and `-f` for its name. Se
 For an image labelled `io.github.miguelrodo.r-packages=1`, run
 `apptainer-run -f image` to bind private scratch at `/r-packages`.
 See [automatic R package storage](guide.qmd#automatic-r-package-storage)
-for overrides, prerequisites and the manual equivalent.
+for overrides, prerequisites and the manual equivalent. This requires
+apptainermjr 0.5.0 or later. The label alone does not install packages
+or provide a restore command. Check the paths from a fresh R process
+with `apptainer-rscript -f image -- 'print(.libPaths())'`.
 
 ## Restore an R project
 

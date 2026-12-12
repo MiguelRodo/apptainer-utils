@@ -84,6 +84,41 @@ only when the image provides the mount point and compatible package paths.
 Check the label after SIF conversion. Use separate private storage for
 incompatible system libraries.
 
+### Host defaults and explicit overrides
+
+For sites that set native R defaults, the launcher can distinguish an automatic
+value from an explicit override using `R_PACKAGES_AUTO_<variable>`. This support
+was added after 0.5.0. No markers are needed for a clean setup. The current
+setupmjr scratch snippet leaves R settings alone at login.
+
+Mark a value **only when assigning it**. For example, in a site snippet
+where `scratch` already names a verified writable directory, use
+
+```sh
+if [ -z "${RENV_PATHS_CACHE+x}" ]; then
+    export RENV_PATHS_CACHE="$scratch/renv/cache"
+    export R_PACKAGES_AUTO_RENV_PATHS_CACHE="$RENV_PATHS_CACHE"
+fi
+```
+
+The same convention covers `R_LIBS`, `R_PROFILE`, `RENV_PATHS_ROOT`,
+`RENV_PATHS_LIBRARY_ROOT` and `RENV_PATHS_SANDBOX`. Update the original
+assignment and start a fresh login. Never mark existing values by comparing
+paths. An explicitly empty setting counts as set.
+
+Only for the exact version 1 label, the launch process removes these markers
+and omits settings still equal to their marked values. This also works with
+a writable explicit bind. Changed values, unmarked settings, cache order
+and `APPTAINERENV_*` overrides survive. Native R, unlabelled images,
+`R_PACKAGES_MODE=off` and `--renv-runtime` retain their existing behaviour.
+
+Reassigning the identical value leaves no detectable change. To explicitly
+keep it, remove the marker for that command.
+
+```bash
+env -u R_PACKAGES_AUTO_RENV_PATHS_CACHE apptainer-run -f image
+```
+
 ## Use a private renv runtime
 
 For a SIF with a baked cache at `/renv/cache`, choose persistent scratch storage

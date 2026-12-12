@@ -25,6 +25,8 @@ apptainermjr 0.5.0 or later. The label alone does not install packages
 or provide a restore command. Check the paths from a fresh R process
 with `apptainer-rscript -f image -- 'print(.libPaths())'`.
 
+Sites that export native R paths can [mark automatic defaults](guide.qmd#host-defaults-and-explicit-overrides) so labelled images choose their own libraries.
+
 ## Restore an R project
 
 For a SIF built with [renv-cache](https://miguelrodo.github.io/DevContainerFeatures/features/renv-cache.html), use the same private directory during restore and analysis. Run from a project containing the intended lockfile.

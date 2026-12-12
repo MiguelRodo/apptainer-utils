@@ -7,8 +7,9 @@ export HOME="$work/test home" PATH="$work:$PATH" USER=
 export APPTAINER_CACHE_DIR="$HOME/legacy cache" APPTAINER_CACHEDIR="$HOME/native"
 unset APPTAINER_SIF_DIR GITHUB_USER GH_TOKEN GITHUB_TOKEN GITHUB_PAT APPTAINER_DOCKER_USERNAME APPTAINER_DOCKER_PASSWORD
 mkdir -p "$HOME/Project"
-for command in utils pull path run exists rscript; do
-    ln -s "$PWD/apptainer-utils" "$work/apptainer-$command"
+ln -s "$PWD/apptainermjr" "$work/apptainermjr"
+for command in pull path run exists rscript; do
+    ln -s "$PWD/apptainermjr" "$work/apptainer-$command"
 done
 cd "$HOME/Project"
 cat > "$work/apptainer" <<'FAKE'
@@ -48,11 +49,11 @@ expect_status() {
     fi
 }
 
-expect_status 1 apptainer-utils pull -o
+expect_status 1 apptainermjr pull -o
 expect_status 1 apptainer-path -f
 expect_status 1 apptainer-rscript -q
 expect_status 1 apptainer-exists -q
-apptainer-utils pull -o Org
+apptainermjr pull -o Org
 [[ $(apptainer-path) == "$APPTAINER_CACHE_DIR/project.sif" ]]
 [[ $(cat "$(apptainer-path)") == docker://ghcr.io/org/project:latest ]]
 expect_status 1 apptainer-pull -o Org
@@ -67,7 +68,7 @@ git remote add origin git@github.com:MyOrg/Project.git
 export APPTAINER_SIF_DIR="$HOME/new images"
 apptainer-pull
 sif="$APPTAINER_SIF_DIR/project-feature_fix_1.sif"
-[[ $(apptainer-utils path) == "$sif" ]]
+[[ $(apptainermjr path) == "$sif" ]]
 [[ $(cat "$sif") == docker://ghcr.io/myorg/project-feature_fix_1:latest ]]
 mv "$sif" "$APPTAINER_CACHE_DIR/project-Feature_Fix.1.sif"
 [[ $(apptainer-path) == "$APPTAINER_CACHE_DIR/project-Feature_Fix.1.sif" ]]
@@ -83,7 +84,7 @@ CHECK_AUTH=1 expect_status 0 bash -x "$work/apptainer-pull" -D -u tester -p fake
 grep -q 'native build' "$HOME/out"
 if grep -q fake-token "$HOME/out" "$HOME/args"; then exit 1; fi
 git remote remove origin
-CHECK_AUTH=1 GH_TOKEN=fake-token expect_status 0 bash -x "$work/apptainer-utils" pull -D -F "${opts[@]}"
+CHECK_AUTH=1 GH_TOKEN=fake-token expect_status 0 bash -x "$work/apptainermjr" pull -D -F "${opts[@]}"
 if grep -q fake-token "$HOME/out" "$HOME/args"; then exit 1; fi
 [[ $(cat "$target") == docker://ghcr.io/tester/project:latest ]]
 apptainer-exists -q "${opts[@]}"
@@ -93,7 +94,7 @@ apptainer-exists -q "${opts[@]}"
 RESULT=42 expect_status 42 apptainer-run -q "${opts[@]}" -- python 'a b' '' '*'
 [[ $(cat "$HOME/out") == 'native run' ]]
 apptainer-rscript -q "${opts[@]}" 'print("a b")'
-apptainer-utils run -q "${opts[@]}"
+apptainermjr run -q "${opts[@]}"
 diff -u "$HOME/args" - <<ARGS
 exec
 $target

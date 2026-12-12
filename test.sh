@@ -30,6 +30,24 @@ if [[ $1 == sif ]]; then
     esac
     exit 0
 fi
+# Check the actual environment of both the mount probe and the launch.
+case ${CHECK_ORIGIN:-} in
+    filtered)
+        for key in R_LIBS R_PROFILE RENV_PATHS_ROOT RENV_PATHS_LIBRARY_ROOT RENV_PATHS_SANDBOX RENV_PATHS_CACHE; do
+            [[ ! -v $key && ! -v R_PACKAGES_AUTO_$key ]]
+        done
+        [[ $APPTAINERENV_RENV_PATHS_ROOT == /explicit ]]
+        ;;
+    preserved)
+        [[ $R_LIBS == /host && $R_PACKAGES_AUTO_R_LIBS == /host ]]
+        ;;
+    custom)
+        [[ $R_LIBS == /host && $R_PROFILE == "" && ! -v R_PACKAGES_AUTO_R_PROFILE ]]
+        [[ $RENV_PATHS_CACHE == /first:/second && ! -v R_PACKAGES_AUTO_RENV_PATHS_CACHE ]]
+        [[ ! -v RENV_PATHS_SANDBOX && ! -v R_PACKAGES_AUTO_RENV_PATHS_SANDBOX ]]
+        [[ $R_LIBS_USER == /explicit && $R_PACKAGES_AUTO_R_LIBS_USER == /explicit ]]
+        ;;
+esac
 if [[ $1 == exec && ${3:-} == /bin/sh && ${4:-} == -s ]]; then
     cat >/dev/null
     printf '%s\n' "${MOUNTS-inspected}"
@@ -235,6 +253,30 @@ Rscript
 -e
 print(1)
 ARGS
+
+# Exercise the common shell, exec and Rscript paths without changing the host.
+(
+    for key in R_LIBS R_PROFILE RENV_PATHS_ROOT RENV_PATHS_LIBRARY_ROOT RENV_PATHS_SANDBOX RENV_PATHS_CACHE; do
+        export "$key=/host" "R_PACKAGES_AUTO_$key=/host"
+    done
+    export APPTAINERENV_RENV_PATHS_ROOT=/explicit CHECK_ORIGIN=filtered
+    expect_status 0 apptainer-run "${opts[@]}"
+    RESULT=17 expect_status 17 apptainermjr run "${opts[@]}" -- echo "one argument"
+    MOUNTS=$'/r-packages rw,relatime\nusable\ninspected' \
+        expect_status 0 apptainer-rscript "${opts[@]}" -- 'print(.libPaths())'
+    [[ $R_LIBS == /host && $R_PACKAGES_AUTO_R_LIBS == /host ]]
+
+    export CHECK_ORIGIN=preserved
+    LABEL_VALUE='"2"' expect_status 0 apptainer-run "${opts[@]}" -- true
+    LABEL_KEY=unrelated expect_status 0 apptainer-run "${opts[@]}" -- true
+    R_PACKAGES_MODE=off expect_status 0 apptainer-run "${opts[@]}" -- true
+    expect_status 0 apptainer-run "${opts[@]}" --renv-runtime "$runtime" -- true
+
+    export CHECK_ORIGIN=custom R_PROFILE="" RENV_PATHS_CACHE=/first:/second
+    export R_LIBS_USER=/explicit R_PACKAGES_AUTO_R_LIBS_USER=/explicit
+    unset RENV_PATHS_SANDBOX
+    expect_status 0 env -u R_PACKAGES_AUTO_R_LIBS apptainermjr rscript "${opts[@]}" -- 'print(1)'
+)
 
 # Avoid any real site scratch during negative tests.
 printf '#!/bin/sh\necho nonexistent-uid-%s\n' "$$" > "$work/id"

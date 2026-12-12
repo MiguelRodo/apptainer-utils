@@ -26,14 +26,25 @@ wrapper messages and preserves native output and exit status.
 
 ## Automatic R package storage
 
-For a trusted, opted-in image, run these commands from the project directory
-on the compute node. Use the SIF name in your search path.
+With [apptainermjr 0.5.0](https://github.com/MiguelRodo/apptainermjr/releases/tag/v0.5.0)
+or later, use a trusted, opted-in image from the project directory on
+the compute node. Use the SIF name in your search path.
 
 ```bash
 apptainer-run -f image
-apptainer-run -f image -- renv-cache-restore --development
 apptainer-rscript -f image -- 'print(.libPaths())'
 ```
+
+The label enables storage only. Check the library paths in a fresh process
+and use the project's own restore procedure. For a project with a lockfile
+and its pinned renv available in the SIF, run an exact restore from the project root.
+
+```bash
+apptainer-rscript -f image -- 'renv::restore(prompt = FALSE)'
+```
+
+Keep the same image and scratch path during analysis. For images providing
+`renv-cache-restore`, see [the private runtime workflow](#use-a-private-renv-runtime).
 
 Only the exact SIF label `io.github.miguelrodo.r-packages=1` opts in.
 The launcher reads SIF metadata using Apptainer and either Python 3 or

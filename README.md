@@ -80,7 +80,7 @@ Run `./test.sh` locally with Git. Tests use a temporary home and fake Apptainer.
 
 ## Install or upgrade
 
-From v0.3.0 the executable is `apptainermjr`. Replace calls to `apptainer-utils` with
+From v0.2.0 the executable is `apptainermjr`. Replace calls to `apptainer-utils` with
 `apptainermjr`. The older hyphenated helper names still work. If you installed
 v0.1.0, use setupmjr to migrate its links or review and move them aside before
 following the direct installation steps. Remove the old `apptainer-utils` link only

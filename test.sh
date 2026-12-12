@@ -110,3 +110,48 @@ print("a b")
 shell
 $target
 ARGS
+
+runtime="$HOME/private runtime"
+mkdir -m 700 "$runtime"
+: > "$HOME/args"
+apptainermjr run -q "${opts[@]}" --renv-runtime "$runtime" -- renv-cache-restore --restore
+apptainer-rscript -q "${opts[@]}" --renv-runtime "$runtime" -- 'print(.libPaths())'
+apptainer-run -q "${opts[@]}" --renv-runtime "$runtime"
+diff -u "$HOME/args" - <<ARGS
+exec
+--cleanenv
+--bind
+$runtime:/renv/runtime
+$target
+renv-cache-restore
+--restore
+exec
+--cleanenv
+--bind
+$runtime:/renv/runtime
+$target
+Rscript
+-e
+print(.libPaths())
+shell
+--cleanenv
+--bind
+$runtime:/renv/runtime
+$target
+ARGS
+
+: > "$HOME/args"
+mkdir -m 700 relative "$runtime,extra" "$runtime:extra" "$runtime/child"
+ln -s "$runtime" "$HOME/link"
+expect_status 1 apptainermjr run --renv-runtime
+expect_status 1 apptainer-path --renv-runtime "$runtime"
+for invalid in relative "$HOME/missing" "$target" "$runtime,extra" "$runtime:extra" "$HOME/link/" "$HOME/link/child"; do
+    expect_status 1 apptainer-run "${opts[@]}" --renv-runtime "$invalid"
+done
+for mode in 755 500; do
+    chmod "$mode" "$runtime"
+    expect_status 1 apptainer-rscript "${opts[@]}" --renv-runtime "$runtime" -- '1'
+    [[ $(stat -c %a "$runtime") == "$mode" ]]
+done
+chmod 700 "$runtime"
+[[ ! -s $HOME/args ]]

@@ -24,6 +24,29 @@ return 1 if missing. Run opens a shell without a command. Rscript joins the
 expression arguments with spaces and invokes `Rscript -e`. Quiet mode suppresses
 wrapper messages and preserves native output and exit status.
 
+## Use a private renv runtime
+
+For a SIF with a baked cache at `/renv/cache`, choose persistent scratch storage
+and use a separate directory for each incompatible image. Create it once and
+reuse it for both restore and analysis.
+
+```bash
+runtime="${SCRATCH:?Set SCRATCH to your absolute scratch directory}/renv/my-project-r46"
+(umask 077 && mkdir -p -- "$runtime")
+apptainermjr run --renv-runtime "$runtime" -- renv-cache-restore --restore
+apptainermjr rscript --renv-runtime "$runtime" -- 'print(.libPaths())'
+apptainermjr run --renv-runtime "$runtime"  # interactive shell
+```
+
+`--renv-runtime` adds `--cleanenv --bind DIR:/renv/runtime` for that invocation.
+It leaves the baked cache visible. Mounted home and project startup files can
+still affect R. Without the option, the wrapper keeps Apptainer's usual
+environment and mounts.
+
+Supply an existing writable directory you own with mode 700. Use its absolute
+canonical path without symlinks, commas, colons or control characters. Spaces
+are fine. The wrapper leaves existing permissions unchanged.
+
 ## Migration from setupmjr scripts
 
 * Use `-d` to select a single SIF directory. Otherwise pulls write to
@@ -76,7 +99,7 @@ Use the same steps with a newer release tag to upgrade.
   stage=$(mktemp -d "$bin/.apptainermjr.XXXXXXXX")
   trap 'rm -rf "$stage"' EXIT
   cd "$stage"
-  url=https://github.com/MiguelRodo/apptainermjr/releases/download/v0.2.0
+  url=https://github.com/MiguelRodo/apptainermjr/releases/download/v0.3.0
   for file in apptainermjr checksums.txt; do
     curl -fsSL "$url/$file" -o "$file"
   done

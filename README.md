@@ -66,8 +66,9 @@ apptainermjr run --renv-runtime "$runtime" -- renv-cache-restore --restore
 
 Development requests `exact_or_newer`. CI and explicit `--restore` stay
 exact. The Feature falls back to exact on older renvvv releases. Check the
-reported deviations and failures. Exit 2 means the restore was incomplete
-or deviated from the lock. Keep the lockfile unchanged for archival runs.
+reported deviations and failures. Development exits 0 for verified usable upgrades
+while reporting deviations. Incomplete restores and deviations in exact
+mode exit 2. Keep the lockfile unchanged for archival runs.
 Warm offline reuse requires the pinned renv bootstrap, all packages and
 system libraries. A link into the SIF needs that same baked cache path in
 the next image. Run restore again to repair missing dependencies.

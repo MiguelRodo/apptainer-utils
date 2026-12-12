@@ -1,0 +1,58 @@
+name: Disposable SIF integration
+on:
+  push:
+    branches: [verify/host-defaults]
+permissions:
+  contents: read
+jobs:
+  sif:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Prepare Apptainer and fixture
+        run: |
+          curl -fsSL --retry 2 https://github.com/apptainer/apptainer/releases/download/v1.5.5/apptainer_1.5.5_amd64.deb -o apptainer.deb
+          echo '25095d3711504b3e8657dbb2e172ef8db9db43c4503d940c9c36b105db8dce77  apptainer.deb' | sha256sum -c -
+          sudo apt-get update -qq
+          sudo apt-get install -y ./apptainer.deb
+          apptainer --version
+          mkdir features
+          curl -fsSL --retry 2 https://codeload.github.com/MiguelRodo/DevContainerFeatures/tar.gz/5a8c21a2942eec7c2e9edb943fcba5b53b44ea5b | tar xz --strip-components=1 -C features
+      - name: Launch disposable images
+        run: |
+          export LAUNCHER=$PWD/apptainermjr SCRATCH=$RUNNER_TEMP
+          cd features
+          python3 - <<'PY'
+          from pathlib import Path
+          p=Path("test/r-packages/uct.sh")
+          s=p.read_text()
+          s="\n".join('cp "$LAUNCHER" apptainer-run' if line.endswith('-o apptainer-run') else line for line in s.splitlines())
+          s=s.replace("220a654fa35fa42a8f33b612f133e79a53fd7c9f","a4b6fb33a1e550a22f95731c55f6d3778bf5cd60")
+          s=s.replace("apptainer build", "sudo apptainer build")
+          s=s.replace("\nrun warm\n", """
+          export R_LIBS=/host/lib R_PROFILE=/host/profile
+          export R_PACKAGES_AUTO_R_LIBS=$R_LIBS R_PACKAGES_AUTO_R_PROFILE=$R_PROFILE
+          Rscript() {
+            test "$RENV_PATHS_CACHE" = "$R_PACKAGES_AUTO_RENV_PATHS_CACHE"
+            test "$RENV_PATHS_CACHE" = "$SCRATCH/renv/cache"
+            run warm
+            test "$RENV_PATHS_CACHE" = "$SCRATCH/renv/cache"
+          }
+          setupmjr_native_r Rscript
+          test -z "${RENV_PATHS_CACHE+x}"
+          test "$R_LIBS" = /host/lib
+          export RENV_PATHS_CACHE=/host/cache R_PACKAGES_AUTO_RENV_PATHS_CACHE=/host/cache
+          check_override() {
+            bash ./apptainer-run -d "$d" -f smoke -- sh -ec 'test "$RENV_PATHS_CACHE" = "$1" && test -z "${R_PACKAGES_AUTO_RENV_PATHS_CACHE+x}"' _ "$1"
+          }
+          RENV_PATHS_CACHE=/two:/one check_override /two:/one
+          APPTAINERENV_RENV_PATHS_CACHE=/explicit check_override /explicit
+          (unset R_PACKAGES_AUTO_RENV_PATHS_CACHE; check_override /host/cache)
+          echo 'PASS: override order, explicit Apptainer setting and same-value opt-out'
+          """)
+          p.write_text(s)
+          PY
+          bash test/r-packages/uct.sh

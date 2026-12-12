@@ -1,0 +1,111 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")"
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+export HOME="$work/test home" PATH="$work:$PATH" USER=
+export APPTAINER_CACHE_DIR="$HOME/legacy cache" APPTAINER_CACHEDIR="$HOME/native"
+unset APPTAINER_SIF_DIR GITHUB_USER GH_TOKEN GITHUB_TOKEN GITHUB_PAT APPTAINER_DOCKER_USERNAME APPTAINER_DOCKER_PASSWORD
+mkdir -p "$HOME/Project"
+for command in utils pull path run exists rscript; do
+    ln -s "$PWD/apptainer-utils" "$work/apptainer-$command"
+done
+cd "$HOME/Project"
+cat > "$work/apptainer" <<'FAKE'
+#!/usr/bin/env bash
+set -eu
+printf '%s\n' "$@" >> "$HOME/args"
+if [[ $1 == build ]]; then
+    if [[ ${CHECK_AUTH:-} ]]; then
+        [[ $APPTAINER_DOCKER_USERNAME == tester && $APPTAINER_DOCKER_PASSWORD == fake-token ]]
+    fi
+    [[ $APPTAINER_CACHEDIR == "$HOME/native" ]]
+    echo "$3" > "$2"
+    [[ $3 != *missing:* ]] || exit 17
+    echo 'native build'
+else
+    echo 'native run'
+fi
+exit "${RESULT:-0}"
+FAKE
+cat > "$work/curl" <<'FAKE'
+#!/usr/bin/env bash
+set -eu
+[[ $* != *fake-token* ]]
+read -r header
+[[ $header == 'Authorization: Bearer fake-token' ]]
+echo '{"login":"tester"}'
+FAKE
+chmod +x "$work/apptainer" "$work/curl"
+
+expect_status() {
+    local want=$1 actual=0
+    shift
+    "$@" > "$HOME/out" 2>&1 || actual=$?
+    if [[ $actual != "$want" ]]; then
+        echo "Expected $want, got $actual for $1" >&2
+        exit 1
+    fi
+}
+
+expect_status 1 apptainer-utils pull -o
+expect_status 1 apptainer-path -f
+expect_status 1 apptainer-rscript -q
+expect_status 1 apptainer-exists -q
+apptainer-utils pull -o Org
+[[ $(apptainer-path) == "$APPTAINER_CACHE_DIR/project.sif" ]]
+[[ $(cat "$(apptainer-path)") == docker://ghcr.io/org/project:latest ]]
+expect_status 1 apptainer-pull -o Org
+expect_status 17 apptainer-pull -F -o Org -i missing,other
+[[ $(cat "$(apptainer-path)") == docker://ghcr.io/org/project:latest ]]
+if grep -q 'Successfully' "$HOME/out"; then exit 1; fi
+[[ ! -d $APPTAINER_CACHEDIR ]]
+
+git init -q -b 'Feature/Fix.1'
+git -c user.name=Test -c user.email=test@example.org commit --allow-empty -qm init
+git remote add origin git@github.com:MyOrg/Project.git
+export APPTAINER_SIF_DIR="$HOME/new images"
+apptainer-pull
+sif="$APPTAINER_SIF_DIR/project-feature_fix_1.sif"
+[[ $(apptainer-utils path) == "$sif" ]]
+[[ $(cat "$sif") == docker://ghcr.io/myorg/project-feature_fix_1:latest ]]
+mv "$sif" "$APPTAINER_CACHE_DIR/project-Feature_Fix.1.sif"
+[[ $(apptainer-path) == "$APPTAINER_CACHE_DIR/project-Feature_Fix.1.sif" ]]
+expect_status 1 apptainer-path -d "$APPTAINER_SIF_DIR"
+git checkout -q --detach
+apptainer-pull -R docker -u library -i missing,alpine -t v1
+[[ $(cat "$(apptainer-path)") == docker://docker.io/library/alpine:v1 ]]
+
+dir="$HOME/other images"
+opts=(-d "$dir" -f 'image one')
+target="$dir/image one.sif"
+CHECK_AUTH=1 expect_status 0 bash -x "$work/apptainer-pull" -D -u tester -p fake-token "${opts[@]}"
+grep -q 'native build' "$HOME/out"
+if grep -q fake-token "$HOME/out" "$HOME/args"; then exit 1; fi
+git remote remove origin
+CHECK_AUTH=1 GH_TOKEN=fake-token expect_status 0 bash -x "$work/apptainer-utils" pull -D -F "${opts[@]}"
+if grep -q fake-token "$HOME/out" "$HOME/args"; then exit 1; fi
+[[ $(cat "$target") == docker://ghcr.io/tester/project:latest ]]
+apptainer-exists -q "${opts[@]}"
+[[ $(apptainer-path --directory "$dir" --file 'image one.sif') == "$target" ]]
+
+: > "$HOME/args"
+RESULT=42 expect_status 42 apptainer-run -q "${opts[@]}" -- python 'a b' '' '*'
+[[ $(cat "$HOME/out") == 'native run' ]]
+apptainer-rscript -q "${opts[@]}" 'print("a b")'
+apptainer-utils run -q "${opts[@]}"
+diff -u "$HOME/args" - <<ARGS
+exec
+$target
+python
+a b
+
+*
+exec
+$target
+Rscript
+-e
+print("a b")
+shell
+$target
+ARGS

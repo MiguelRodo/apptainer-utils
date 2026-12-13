@@ -22,7 +22,9 @@ jobs:
   release:
     if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
     needs: test
-    concurrency: release
+    concurrency:
+      group: release
+      queue: max
     permissions:
       contents: write
     runs-on: ubuntu-latest
@@ -35,7 +37,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: MiguelRodo/actions
-          ref: bf850afe48d42ac221079cfede39021d0574c15a # v3.0.0
+          ref: c84c08fd2f70b83f1785ff2be43bee4e4627da9f # v4.0.0
           path: .actions
           persist-credentials: false
       - name: Check the version and executable
@@ -61,3 +63,4 @@ jobs:
         run: |
           gh release create "$TAG" apptainermjr checksums.txt --target "$GITHUB_SHA" \
             --title "apptainermjr $TAG" --generate-notes
+

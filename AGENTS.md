@@ -6,3 +6,7 @@
 - Consume only unchanged `R_PACKAGES_AUTO_<variable>` defaults for version 1 in the shared launch path. Only the site or setupmjr assigning a default can mark it. Never infer intent from a path.
 - Exercise launcher changes with `bash test.sh`. For runtime changes, follow the three-SIF test in the README and verify cache reuse, namespace loading and unchanged locks. Record whether tests used real SIFs, simulated commands or a cluster.
 - `docs/guide.qmd` includes the README. Update that source and the shorter `docs/index.qmd` as appropriate, then run `quarto render docs`.
+
+## Coding and review
+
+For coding and code review, read `.agents/skills/ponytail/SKILL.md` and use full mode by default. Use ultra only when explicitly requested. Repository-specific requirements for correctness, reproducibility, security and validation take precedence.
